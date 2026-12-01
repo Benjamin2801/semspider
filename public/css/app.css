@@ -280,6 +280,7 @@ a {
 }
 
 .crawl-form input,
+.crawl-form select,
 .crawl-form button {
     font: inherit;
     padding: 11px 14px;
@@ -294,7 +295,8 @@ a {
     min-width: 0;
 }
 
-.crawl-form input:focus-visible {
+.crawl-form input:focus-visible,
+.crawl-form select:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -1px;
 }

@@ -13,6 +13,12 @@ final class HtmlAnalyzer
     private const HEAD_STYLESHEETS = '//head/link[contains(concat(" ", translate(@rel, "STYLESHEET", "stylesheet"), " "), " stylesheet ")][not(@media="print")]';
     private const HEAD_SCRIPTS = '//head/script[@src][not(@defer)][not(@async)][not(@type="module")]';
 
+    // Formats d'image lus par tous les navigateurs actuels, dans une <source type>.
+    private const SUPPORTED_IMAGE_TYPES = ['image/avif', 'image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml'];
+
+    // Largeur d'écran de référence, celle de Lighthouse en mode ordinateur (densité 1).
+    private const VIEWPORT_WIDTH = 1350;
+
     public function analyze(string $html, string $url, SiteScope $scope, ?string $contentType = null): PageContent
     {
         $xpath = new \DOMXPath(self::load($html, $contentType));
@@ -155,9 +161,7 @@ final class HtmlAnalyzer
         $images = [];
         foreach ($xpath->query('//img') ?: [] as $image) {
             \assert($image instanceof \DOMElement);
-            // Sans src, le navigateur prend une des images de srcset : la première sert de mesure.
-            $src = $image->getAttribute('src') ?: explode(' ', trim(explode(',', $image->getAttribute('srcset'))[0]))[0];
-            $url = $add($src, ResourceType::Image);
+            $url = $add(self::imageSource($image), ResourceType::Image);
             if (null !== $url) {
                 $images[] = new PageImage(
                     $url,
@@ -169,6 +173,56 @@ final class HtmlAnalyzer
         }
 
         return [$images, $resources];
+    }
+
+    // L'image que charge un navigateur d'ordinateur : dans <picture>, la première <source> sans condition media
+    // et d'un format lu partout (AVIF, WebP…) l'emporte sur le repli <img src>, comme pour un navigateur ou Googlebot.
+    private static function imageSource(\DOMElement $image): string
+    {
+        // libxml (règles HTML 4) ignore que <source> est vide et y range l'<img> : <picture> est un ancêtre.
+        $picture = $image->parentNode;
+        while ($picture instanceof \DOMElement && 'picture' !== $picture->nodeName) {
+            $picture = $picture->parentNode;
+        }
+        if ($picture instanceof \DOMElement) {
+            foreach ($picture->getElementsByTagName('source') as $source) {
+                if ('' !== trim($source->getAttribute('media'))) {
+                    continue;
+                }
+                $type = strtolower(trim($source->getAttribute('type')));
+                if (('' === $type || \in_array($type, self::SUPPORTED_IMAGE_TYPES, true)) && null !== $candidate = self::srcsetCandidate($source->getAttribute('srcset'))) {
+                    return $candidate;
+                }
+            }
+        }
+
+        return self::srcsetCandidate($image->getAttribute('srcset')) ?? $image->getAttribute('src');
+    }
+
+    // Le candidat de srcset le plus petit qui couvre la largeur de référence (sinon le plus large) ; en densités, 1x.
+    private static function srcsetCandidate(string $srcset): ?string
+    {
+        $candidates = [];
+        foreach (explode(',', $srcset) as $entry) {
+            $parts = preg_split('/\s+/', trim($entry)) ?: [];
+            if ('' === ($parts[0] ?? '')) {
+                continue;
+            }
+            $descriptor = strtolower($parts[1] ?? '1x');
+            $width = str_ends_with($descriptor, 'w') ? (int) $descriptor : (int) round((float) $descriptor * self::VIEWPORT_WIDTH);
+            $candidates[$parts[0]] = $width;
+        }
+        if ([] === $candidates) {
+            return null;
+        }
+        asort($candidates);
+        foreach ($candidates as $url => $width) {
+            if ($width >= self::VIEWPORT_WIDTH) {
+                return (string) $url;
+            }
+        }
+
+        return (string) array_key_last($candidates);
     }
 
     // Les titres H1 à H6 dans l'ordre de la page.

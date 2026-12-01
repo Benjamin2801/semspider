@@ -62,6 +62,8 @@ final class ResourceMeter
             try {
                 $responses[] = $this->siteClient->request('GET', $url, [
                     'max_redirects' => 3,
+                    // Comme Chrome : un serveur qui choisit le format selon l'en-tête Accept sert alors AVIF ou WebP.
+                    'headers' => ResourceType::Image === $type ? ['Accept' => 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'] : [],
                     // Seul le texte des feuilles de style est lu (polices, @import).
                     'buffer' => ResourceType::Css === $type,
                     'user_data' => [$url, $type],

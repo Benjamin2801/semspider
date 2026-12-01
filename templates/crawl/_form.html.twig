@@ -3,6 +3,13 @@
     <input id="url" name="url" type="text" inputmode="url" required maxlength="2048" autocomplete="url" spellcheck="false"
            value="{{ url ?? '' }}" placeholder="{{ 'form.url_placeholder'|trans }}"
            {% if error is defined %}aria-invalid="true" aria-describedby="url-error"{% endif %}>
+    {# Un serveur qui limite les requêtes par IP peut couper un crawl rapide : le rythme se choisit ici. #}
+    <label class="visually-hidden" for="speed">{{ 'form.speed_label'|trans }}</label>
+    <select id="speed" name="speed" title="{{ 'form.speed_label'|trans }}">
+        {% for case in enum('App\\Crawl\\CrawlSpeed').cases() %}
+            <option value="{{ case.value }}" {{ case == (speed ?? null) ? 'selected' }}>{{ ('form.speed.' ~ case.value)|trans }}</option>
+        {% endfor %}
+    </select>
     <button type="submit">{{ 'form.submit'|trans }}</button>
 </form>
 {% if error is defined %}

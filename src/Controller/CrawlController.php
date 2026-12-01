@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Crawl\CrawlSpeed;
 use App\Crawl\Issue;
 use App\Crawl\PageAudit;
 use App\Crawl\PageCrawler;
@@ -46,10 +47,12 @@ final class CrawlController extends AbstractController
             return $this->redirectToRoute('home', ['_locale' => $request->getLocale()]);
         }
 
+        $speed = CrawlSpeed::tryFrom($request->query->getString('speed')) ?? CrawlSpeed::Normal;
+
         try {
             $site = $this->discovery->discover($input, $this->maxPages);
         } catch (SiteUnreachableException $e) {
-            return $this->render('home/index.html.twig', ['url' => $input, 'error' => $e], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
+            return $this->render('home/index.html.twig', ['url' => $input, 'speed' => $speed, 'error' => $e], new Response(status: Response::HTTP_UNPROCESSABLE_ENTITY));
         }
 
         $messages = $this->translations->getCatalogue($request->getLocale())->all('messages');
@@ -65,11 +68,13 @@ final class CrawlController extends AbstractController
 
         return $this->render('crawl/results.html.twig', [
             'site' => $site,
+            'speed' => $speed,
             'config' => [
                 'root' => $site->root,
                 'endpoint' => $this->generateUrl('crawl_pages', ['_locale' => $request->getLocale()]),
                 'maxPages' => $this->maxPages,
-                'batchSize' => $this->batchSize,
+                'batchSize' => $speed->batchSize($this->batchSize),
+                'pauseMs' => $speed->pauseMs(),
                 'sitemap' => $site->sitemapPages,
                 'issues' => $issues,
                 // Les mêmes seuils que PageAudit, pour les couleurs et les jauges du tableau.

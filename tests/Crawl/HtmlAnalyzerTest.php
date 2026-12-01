@@ -3,6 +3,7 @@
 namespace App\Tests\Crawl;
 
 use App\Crawl\HtmlAnalyzer;
+use App\Crawl\PageImage;
 use App\Crawl\ResourceMeasure;
 use App\Crawl\ResourceMeter;
 use App\Crawl\ResourceType;
@@ -116,6 +117,33 @@ final class HtmlAnalyzerTest extends TestCase
         self::assertSame(['https://site.test/bloque.js'], $page->blockingScripts, 'Seuls les scripts externes du <head> sans defer, async ni module bloquent.');
         self::assertSame(2, $page->blockingStyles, 'La feuille media="print" ne bloque pas l\'affichage.');
         self::assertTrue($page->images[0]->lazy);
+    }
+
+    public function testMeasuresTheImageABrowserLoads(): void
+    {
+        $page = (new HtmlAnalyzer())->analyze(
+            <<<'HTML'
+                <html><body>
+                <picture>
+                    <source media="(prefers-color-scheme: dark)" srcset="/sombre.avif" type="image/avif">
+                    <source type="image/jxl" srcset="/i.jxl">
+                    <source srcset="/i-480.avif 480w, /i-960.avif 960w, /i-1560.avif 1560w, /i-2560.avif 2560w" sizes="auto, 100vw" type="image/avif">
+                    <img src="/i.png" alt="" width="2560" height="1600" loading="lazy">
+                </picture>
+                <img src="/repli.jpg" srcset="/d.jpg 1x, /d@2x.jpg 2x" alt="">
+                <img srcset="/petite.jpg 320w, /moyenne.jpg 640w" alt="">
+                </body></html>
+                HTML,
+            'https://site.test/',
+            new SiteScope('https://site.test/'),
+        );
+
+        self::assertSame(
+            ['https://site.test/i-1560.avif', 'https://site.test/d.jpg', 'https://site.test/moyenne.jpg'],
+            array_map(static fn (PageImage $i): string => $i->url, $page->images),
+            'La <source> AVIF passe avant le repli <img src>, la variante qui couvre un écran d\'ordinateur est retenue.',
+        );
+        self::assertArrayNotHasKey('https://site.test/i.png', $page->resources, 'Le repli n\'est pas téléchargé.');
     }
 
     public function testReadsCacheLifetime(): void

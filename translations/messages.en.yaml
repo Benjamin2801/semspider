@@ -136,6 +136,11 @@ form:
     url_label: "Website address"
     url_placeholder: "www.example.com"
     submit: "Crawl"
+    speed_label: "Crawl speed"
+    speed:
+        normal: "Normal speed"
+        gentle: "Gentle: 1 page per second"
+        slow: "Slow: 1 page every 5 s"
 
 crawl:
     title: "Crawl of %host%"

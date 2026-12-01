@@ -53,6 +53,18 @@ final class CrawlControllerTest extends WebTestCase
             self::assertNotSame('', $issue['fix'], $code.' : correction manquante.');
         }
         self::assertSame('Poids', $config['i18n']['col.weight']);
+        self::assertSame(4, $config['batchSize']);
+        self::assertSame(0, $config['pauseMs']);
+    }
+
+    public function testSlowCrawlGoesPageByPage(): void
+    {
+        $crawler = $this->client->request('GET', '/fr/crawl', ['url' => 'site.test', 'speed' => 'slow']);
+
+        $config = json_decode($crawler->filter('#crawl-config')->text(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(1, $config['batchSize']);
+        self::assertSame(5_000, $config['pauseMs']);
+        self::assertSelectorExists('#speed option[value="slow"][selected]', 'La vitesse choisie reste dans le formulaire.');
     }
 
     public function testUnreachableSiteGoesBackToTheForm(): void

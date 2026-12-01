@@ -737,6 +737,9 @@ function startCrawl(section) {
             if (pause && state === 'running') {
                 $('[data-status]').textContent = t('status.throttled', { s: pause });
                 await new Promise((resolve) => setTimeout(resolve, pause * 1000));
+            } else if (config.pauseMs && queue.length && state === 'running') {
+                // Vitesse choisie dans le formulaire : une pause entre deux pages ménage le serveur.
+                await new Promise((resolve) => setTimeout(resolve, config.pauseMs));
             }
         }
         looping = false;
